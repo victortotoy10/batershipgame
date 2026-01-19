@@ -1,0 +1,197 @@
+package com.battleship.client.view;
+
+import com.battleship.client.ClientApp;
+import com.battleship.model.ActionType;
+import com.battleship.model.Message;
+import com.battleship.model.Ship;
+import javax.swing.*;
+import javax.swing.border.LineBorder;
+import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.List;
+
+public class BattleView extends JFrame {
+
+    private ClientApp controller;
+    private List<Ship> myShips;
+    private String myUsername;
+    
+    private JPanel[][] myGrid = new JPanel[10][10];
+    private JButton[][] enemyGrid = new JButton[10][10];
+    
+    private JLabel lblEstado;
+    
+    // Colores Radar Táctico
+    private final Color COLOR_FONDO = new Color(20, 25, 30);
+    private final Color COLOR_TEXTO = new Color(0, 255, 100);
+    private final Color COLOR_AGUA = new Color(10, 20, 10);
+    private final Color COLOR_BARCO = new Color(100, 100, 120);
+    private final Color COLOR_MIRA = new Color(0, 80, 0);
+    
+    private final Color HIT_AGUA = new Color(0, 100, 200);
+    private final Color HIT_BARCO = new Color(220, 50, 0);
+
+    public BattleView(ClientApp controller, List<Ship> myShips, String myUsername) {
+        this.controller = controller;
+        this.myShips = myShips;
+        this.myUsername = myUsername;
+        configurarVentana();
+        iniciarComponentes();
+        pintarMisBarcos();
+    }
+
+    private void configurarVentana() {
+        setTitle("SISTEMA DE COMBATE - COMANDANTE: " + myUsername.toUpperCase());
+        setSize(1100, 680);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        getContentPane().setBackground(COLOR_FONDO);
+        setLayout(new BorderLayout(20, 20));
+    }
+
+    private void iniciarComponentes() {
+        // HUD
+        JPanel pnlTop = new JPanel();
+        pnlTop.setBackground(new Color(10, 10, 10));
+        pnlTop.setBorder(BorderFactory.createMatteBorder(0, 0, 3, 0, COLOR_TEXTO));
+        
+        lblEstado = new JLabel("INICIANDO SISTEMAS DE TIRO...");
+        lblEstado.setFont(new Font("Monospaced", Font.BOLD, 24));
+        lblEstado.setForeground(Color.YELLOW);
+        pnlTop.add(lblEstado);
+        add(pnlTop, BorderLayout.NORTH);
+
+        // Tableros
+        JPanel pnlTableros = new JPanel(new GridLayout(1, 2, 40, 0));
+        pnlTableros.setOpaque(false);
+        pnlTableros.setBorder(BorderFactory.createEmptyBorder(20, 40, 20, 40));
+
+        pnlTableros.add(crearPanelTablero("FLOTA ALIADA", false));
+        pnlTableros.add(crearPanelTablero("RADAR DE TIRO (ENEMIGO)", true));
+
+        add(pnlTableros, BorderLayout.CENTER);
+        
+        // Footer
+        JLabel lblFooter = new JLabel("SYSTEM ONLINE | CONNECTED TO SERVER: 9090", SwingConstants.CENTER);
+        lblFooter.setForeground(Color.GRAY);
+        lblFooter.setFont(new Font("SansSerif", Font.PLAIN, 10));
+        lblFooter.setBorder(BorderFactory.createEmptyBorder(0,0,10,0));
+        add(lblFooter, BorderLayout.SOUTH);
+    }
+
+    private JPanel crearPanelTablero(String titulo, boolean esInteractivo) {
+        JPanel container = new JPanel(new BorderLayout(0, 15));
+        container.setOpaque(false);
+        
+        JLabel lbl = new JLabel(titulo, SwingConstants.CENTER);
+        lbl.setFont(new Font("Stencil", Font.PLAIN, 20));
+        lbl.setForeground(esInteractivo ? new Color(255, 100, 100) : new Color(100, 200, 255));
+        container.add(lbl, BorderLayout.NORTH);
+
+        JPanel gridPanel = new JPanel(new GridLayout(10, 10, 2, 2));
+        gridPanel.setBackground(COLOR_FONDO);
+        gridPanel.setBorder(new LineBorder(esInteractivo ? Color.RED : Color.CYAN, 2));
+
+        for (int i = 0; i < 10; i++) {
+            for (int j = 0; j < 10; j++) {
+                if (esInteractivo) {
+                    JButton btn = new JButton();
+                    btn.setBackground(COLOR_AGUA);
+                    btn.setBorder(BorderFactory.createLineBorder(new Color(0, 60, 0)));
+                    btn.setFocusPainted(false);
+                    btn.setCursor(new Cursor(Cursor.CROSSHAIR_CURSOR));
+                    
+                    btn.addMouseListener(new MouseAdapter() {
+                        public void mouseEntered(MouseEvent e) { if(btn.isEnabled()) btn.setBackground(COLOR_MIRA); }
+                        public void mouseExited(MouseEvent e) { if(btn.isEnabled()) btn.setBackground(COLOR_AGUA); }
+                    });
+
+                    final int r = i;
+                    final int c = j;
+                    btn.addActionListener(e -> disparar(r, c));
+                    enemyGrid[i][j] = btn;
+                    gridPanel.add(btn);
+                } else {
+                    JPanel pnl = new JPanel();
+                    pnl.setBackground(new Color(20, 30, 40)); 
+                    pnl.setBorder(BorderFactory.createLineBorder(new Color(40, 50, 60)));
+                    myGrid[i][j] = pnl;
+                    gridPanel.add(pnl);
+                }
+            }
+        }
+        container.add(gridPanel, BorderLayout.CENTER);
+        return container;
+    }
+    
+    private void pintarMisBarcos() {
+        for (Ship s : myShips) {
+            for (String coord : s.getCoordinates()) {
+                String[] parts = coord.split(",");
+                int x = Integer.parseInt(parts[0]);
+                int y = Integer.parseInt(parts[1]);
+                myGrid[x][y].setBackground(COLOR_BARCO);
+                myGrid[x][y].setBorder(BorderFactory.createBevelBorder(0));
+            }
+        }
+    }
+
+    public void actualizarTurno(String turnoUsuario) {
+        if (turnoUsuario.equals(myUsername)) {
+            lblEstado.setText(">>> TURNO ACTIVO: DISPARE A VOLUNTAD <<<");
+            lblEstado.setForeground(Color.GREEN);
+            bloquearTableroEnemigo(false);
+        } else {
+            lblEstado.setText("ALERTA: ESPERANDO FUEGO ENEMIGO...");
+            lblEstado.setForeground(Color.RED);
+            bloquearTableroEnemigo(true);
+        }
+    }
+
+    private void disparar(int x, int y) {
+        controller.enviarMensaje(new Message(ActionType.SHOOT, x + "," + y, myUsername));
+        bloquearTableroEnemigo(true); 
+    }
+    
+    private void bloquearTableroEnemigo(boolean bloquear) {
+        for (int i = 0; i < 10; i++) {
+            for (int j = 0; j < 10; j++) {
+                Color bg = enemyGrid[i][j].getBackground();
+                if (!bg.equals(HIT_AGUA) && !bg.equals(HIT_BARCO)) {
+                    enemyGrid[i][j].setEnabled(!bloquear);
+                }
+            }
+        }
+    }
+
+    // --- AQUÍ ESTÁ EL CAMBIO IMPORTANTE: MENSAJES DE ALERTA ---
+    public void procesarDisparo(String shooter, int x, int y, String resultado) {
+        boolean soyYo = shooter.equals(myUsername);
+        JComponent celda = soyYo ? enemyGrid[x][y] : myGrid[x][y];
+        
+        Color colorFinal = resultado.equals("AGUA") ? HIT_AGUA : HIT_BARCO;
+        celda.setBackground(colorFinal);
+        
+        if (celda instanceof JButton) ((JButton)celda).setEnabled(false);
+        
+        // Mensajes dinámicos en el HUD
+        if (soyYo) {
+            if (resultado.equals("AGUA")) {
+                lblEstado.setText("TIRO FALLIDO: SOLO AGUA.");
+                lblEstado.setForeground(Color.CYAN);
+            } else {
+                lblEstado.setText("¡IMPACTO CONFIRMADO EN EL OBJETIVO!");
+                lblEstado.setForeground(Color.GREEN);
+            }
+        } else {
+            if (resultado.equals("AGUA")) {
+                lblEstado.setText("EL ENEMIGO FALLÓ. TU TURNO.");
+                lblEstado.setForeground(Color.GREEN);
+            } else {
+                lblEstado.setText("¡ALERTA! ¡NOS HAN DADO! DAÑOS EN EL CASCO.");
+                lblEstado.setForeground(Color.RED);
+            }
+        }
+    }
+}

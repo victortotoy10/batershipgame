@@ -1,0 +1,238 @@
+package com.battleship.server;
+
+import com.battleship.server.game.GameRoom;
+import javax.swing.*;
+import javax.swing.border.Border;
+import javax.swing.border.CompoundBorder;
+import javax.swing.border.EmptyBorder;
+import javax.swing.border.LineBorder;
+import java.awt.*;
+import java.util.List;
+
+/**
+ * FIGURA 1: Monitor del Servidor (Diseño Exacto al PDF).
+ */
+public class ServerMonitor extends JFrame {
+
+    // Almacenamos referencias a los paneles de las 4 salas para actualizarlos
+    private RoomPanel[] roomPanels = new RoomPanel[4];
+
+    // Colores del Diseño (Copiados de la imagen)
+    private final Color COLOR_FONDO_MAIN = new Color(70, 160, 230); // Azul claro fondo
+    private final Color COLOR_SALA_BG = new Color(140, 160, 230);   // Lila fondo sala
+    private final Color COLOR_JUGADOR_BG = new Color(170, 180, 240);// Lila mas claro
+    private final Color COLOR_BORDE = new Color(30, 30, 100);       // Azul oscuro borde
+
+    public ServerMonitor() {
+        configurarVentana();
+        iniciarComponentes();
+        iniciarTimerActualizacion();
+    }
+
+    private void configurarVentana() {
+        setTitle("Server Monitor - Battleship");
+        setSize(1000, 650);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        // Fondo general azul
+        getContentPane().setBackground(COLOR_FONDO_MAIN);
+        // Margen externo
+        ((JPanel)getContentPane()).setBorder(new EmptyBorder(20, 20, 20, 20));
+        setLayout(new BorderLayout(20, 20));
+    }
+
+    private void iniciarComponentes() {
+        // --- 1. TÍTULO SUPERIOR ---
+        JLabel lblTitulo = new JLabel("Server Monitor", SwingConstants.CENTER);
+        lblTitulo.setFont(new Font("SansSerif", Font.BOLD, 28));
+        lblTitulo.setOpaque(true);
+        lblTitulo.setBackground(COLOR_SALA_BG);
+        lblTitulo.setBorder(BorderFactory.createLineBorder(COLOR_BORDE, 2));
+        lblTitulo.setPreferredSize(new Dimension(0, 60));
+        add(lblTitulo, BorderLayout.NORTH);
+
+        // --- 2. GRID DE 4 SALAS ---
+        JPanel pnlSalas = new JPanel(new GridLayout(2, 2, 20, 20)); // 2x2 con espacio de 20px
+        pnlSalas.setOpaque(false); // Transparente para ver el fondo azul
+
+        for (int i = 0; i < 4; i++) {
+            roomPanels[i] = new RoomPanel(i + 1);
+            pnlSalas.add(roomPanels[i]);
+        }
+
+        add(pnlSalas, BorderLayout.CENTER);
+    }
+
+    private void iniciarTimerActualizacion() {
+        // Actualizar cada 1 segundo
+        Timer timer = new Timer(1000, e -> actualizarDatos());
+        timer.start();
+    }
+
+    private void actualizarDatos() {
+        List<GameRoom> salasActivas = ServerApp.rooms;
+
+        // Recorremos los 4 paneles fijos
+        for (int i = 0; i < 4; i++) {
+            if (i < salasActivas.size()) {
+                // Si existe una sala activa en esta posición, le pasamos los datos
+                roomPanels[i].actualizarInfo(salasActivas.get(i));
+            } else {
+                // Si no hay sala, limpiamos el panel
+                roomPanels[i].limpiar();
+            }
+        }
+    }
+
+    // =========================================================================
+    // CLASE INTERNA: PANEL DE UNA SALA (El recuadro morado)
+    // =========================================================================
+    private class RoomPanel extends JPanel {
+        
+        private JLabel lblTituloSala;
+        private PlayerInfoPanel pnlPlayer1;
+        private PlayerInfoPanel pnlPlayer2;
+
+        public RoomPanel(int numeroSala) {
+            setLayout(new BorderLayout());
+            setBackground(COLOR_SALA_BG);
+            setBorder(BorderFactory.createLineBorder(COLOR_BORDE, 2));
+
+            // Título: "SALA X"
+            lblTituloSala = new JLabel("SALA " + numeroSala, SwingConstants.CENTER);
+            lblTituloSala.setFont(new Font("Serif", Font.BOLD, 24));
+            lblTituloSala.setBorder(new EmptyBorder(10, 0, 10, 0));
+            add(lblTituloSala, BorderLayout.NORTH);
+
+            // Contenedor de jugadores (Izquierda y Derecha)
+            JPanel pnlPlayers = new JPanel(new GridLayout(1, 2, 10, 0));
+            pnlPlayers.setOpaque(false);
+            pnlPlayers.setBorder(new EmptyBorder(10, 10, 10, 10));
+
+            pnlPlayer1 = new PlayerInfoPanel();
+            pnlPlayer2 = new PlayerInfoPanel();
+
+            pnlPlayers.add(pnlPlayer1);
+            pnlPlayers.add(pnlPlayer2);
+
+            add(pnlPlayers, BorderLayout.CENTER);
+        }
+
+        public void actualizarInfo(GameRoom room) {
+            // Actualizar Jugador 1
+            pnlPlayer1.setDatos(
+                room.getPlayer1().getUsername(), 
+                room.getTotalDisparos() / 2, // Aprox disparos (lógica simple)
+                room.getTotalAciertos(),     // Debes ajustar esto si guardas aciertos por jugador
+                room.getBarcosHundidos(),
+                true // Es Player 1
+            );
+
+            // Actualizar Jugador 2
+            if (room.getPlayer2() != null) {
+                pnlPlayer2.setDatos(
+                    room.getPlayer2().getUsername(),
+                    room.getTotalDisparos() / 2,
+                    0, // Aciertos P2 (Necesitarías guardarlos separados en GameRoom para ser exacto)
+                    0, // Hundidos P2
+                    false // Es Player 2
+                );
+            } else {
+                pnlPlayer2.limpiar();
+            }
+        }
+
+        public void limpiar() {
+            pnlPlayer1.limpiar();
+            pnlPlayer2.limpiar();
+        }
+    }
+
+    // =========================================================================
+    // CLASE INTERNA: PANEL DE UN JUGADOR (Avatar + Estadísticas)
+    // =========================================================================
+    private class PlayerInfoPanel extends JPanel {
+        
+        private JLabel lblAvatar;
+        private JLabel lblUsername;
+        private JLabel lblDisparos;
+        private JLabel lblAciertos;
+        private JLabel lblHundidos;
+
+        public PlayerInfoPanel() {
+            setLayout(new BorderLayout(5, 5));
+            setBackground(COLOR_JUGADOR_BG);
+            setBorder(BorderFactory.createLineBorder(Color.GRAY, 1));
+
+            // --- IZQUIERDA: AVATAR Y NOMBRE ---
+            JPanel pnlLeft = new JPanel(new BorderLayout());
+            pnlLeft.setOpaque(false);
+            pnlLeft.setPreferredSize(new Dimension(80, 0));
+            
+            // Avatar (Círculo simulado)
+            lblAvatar = new JLabel() {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    super.paintComponent(g);
+                    Graphics2D g2 = (Graphics2D) g;
+                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2.setColor(new Color(255, 200, 100)); // Color piel / naranja
+                    g2.fillOval(10, 10, 60, 60);
+                    
+                    // Dibujar una silueta simple
+                    g2.setColor(new Color(50, 50, 50));
+                    g2.fillArc(20, 50, 40, 40, 0, 180); // Ropa
+                }
+            };
+            lblAvatar.setPreferredSize(new Dimension(80, 80));
+            
+            lblUsername = new JLabel("...", SwingConstants.CENTER);
+            lblUsername.setFont(new Font("SansSerif", Font.BOLD, 12));
+            
+            pnlLeft.add(lblAvatar, BorderLayout.CENTER);
+            pnlLeft.add(lblUsername, BorderLayout.SOUTH);
+            
+            add(pnlLeft, BorderLayout.WEST);
+
+            // --- DERECHA: ESTADÍSTICAS ---
+            JPanel pnlStats = new JPanel(new GridLayout(3, 1));
+            pnlStats.setOpaque(false);
+            pnlStats.setBorder(new EmptyBorder(5, 5, 5, 5));
+            
+            lblDisparos = new JLabel("Disparos: 0");
+            lblAciertos = new JLabel("Aciertos: 0");
+            lblHundidos = new JLabel("Barcos: 0/10");
+            
+            lblDisparos.setFont(new Font("SansSerif", Font.PLAIN, 11));
+            lblAciertos.setFont(new Font("SansSerif", Font.PLAIN, 11));
+            lblHundidos.setFont(new Font("SansSerif", Font.BOLD, 12));
+            
+            pnlStats.add(lblDisparos);
+            pnlStats.add(lblAciertos);
+            pnlStats.add(lblHundidos);
+            
+            add(pnlStats, BorderLayout.CENTER);
+        }
+
+        public void setDatos(String user, int tiros, int aciertos, int hundidos, boolean esP1) {
+            lblUsername.setText(user);
+            lblDisparos.setText("Disparos: " + tiros);
+            lblAciertos.setText("Aciertos: " + aciertos);
+            lblHundidos.setText("Hundidos: " + hundidos + "/10");
+            
+            // Cambiar color del avatar según si es P1 o P2 para diferenciar
+            lblAvatar.setForeground(esP1 ? Color.BLUE : Color.RED);
+            this.setVisible(true);
+        }
+
+        public void limpiar() {
+            // Si no hay jugador, ocultamos el panel o mostramos vacío
+            lblUsername.setText("");
+            lblDisparos.setText("");
+            lblAciertos.setText("");
+            lblHundidos.setText("");
+            // Opcional: ocultar el panel
+            // this.setVisible(false); 
+        }
+    }
+}

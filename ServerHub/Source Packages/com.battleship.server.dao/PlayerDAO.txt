@@ -1,0 +1,101 @@
+package com.battleship.server.dao;
+
+import com.battleship.model.Player;
+import javax.persistence.EntityManager;
+import javax.persistence.EntityManagerFactory;
+import javax.persistence.Persistence;
+import javax.persistence.TypedQuery;
+
+public class PlayerDAO {
+
+    // Creamos la fábrica usando el nombre que pusimos en el XML ("BattleshipPU")
+    private static EntityManagerFactory emf = Persistence.createEntityManagerFactory("BattleshipPU");
+
+    public PlayerDAO() {
+    }
+
+    private EntityManager getEntityManager() {
+        return emf.createEntityManager();
+    }
+
+    // --- 1. LOGIN (Con JPQL) ---
+    public Player login(String username, String password) {
+        EntityManager em = getEntityManager();
+        try {
+            // "SELECT p FROM Player p..." -> Estamos consultando OBJETOS, no tablas.
+            TypedQuery<Player> query = em.createQuery("SELECT p FROM Player p WHERE p.username = :user AND p.password = :pass", Player.class);
+            query.setParameter("user", username);
+            query.setParameter("pass", password);
+            
+            return query.getSingleResult(); // Retorna el jugador encontrado
+            
+        } catch (Exception e) {
+            return null; // Si no lo encuentra o hay error
+        } finally {
+            em.close();
+        }
+    }
+
+    // --- 2. REGISTRO (Persist) ---
+    public boolean register(Player p) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin(); // Iniciar transacción
+            
+            // Valores por defecto para nuevo usuario
+            p.setTotalPoints(0);
+            p.setGamesWon(0);
+            p.setGamesLost(0);
+            
+            em.persist(p); // ¡ESTO GUARDA EN LA BD AUTOMÁTICAMENTE!
+            
+            em.getTransaction().commit(); // Confirmar cambios
+            return true;
+        } catch (Exception e) {
+            if (em.getTransaction().isActive()) em.getTransaction().rollback();
+            e.printStackTrace();
+            return false;
+        } finally {
+            em.close();
+        }
+    }
+
+    // --- 3. ACTUALIZAR ESTADÍSTICAS ---
+    public void updateStats(String winnerUser, String loserUser) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+
+            // Buscamos los objetos de los jugadores por su nombre
+            TypedQuery<Player> qWin = em.createQuery("SELECT p FROM Player p WHERE p.username = :u", Player.class);
+            qWin.setParameter("u", winnerUser);
+            
+            TypedQuery<Player> qLose = em.createQuery("SELECT p FROM Player p WHERE p.username = :u", Player.class);
+            qLose.setParameter("u", loserUser);
+
+            try {
+                Player winner = qWin.getSingleResult();
+                Player loser = qLose.getSingleResult();
+
+                // Modificamos los objetos Java directamente
+                winner.setGamesWon(winner.getGamesWon() + 1);
+                winner.setTotalPoints(winner.getTotalPoints() + 100);
+                
+                loser.setGamesLost(loser.getGamesLost() + 1);
+                
+                // Al hacer commit, JPA detecta los cambios y hace el UPDATE solo
+                em.getTransaction().commit();
+                System.out.println("Stats actualizados con JPA para: " + winnerUser);
+                
+            } catch (Exception ex) {
+                System.out.println("No se encontraron los jugadores para actualizar stats.");
+            }
+
+        } catch (Exception e) {
+            if (em.getTransaction().isActive()) em.getTransaction().rollback();
+            e.printStackTrace();
+        } finally {
+            em.close();
+        }
+    }
+}

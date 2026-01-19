@@ -1,0 +1,53 @@
+package com.battleship.model;
+
+import java.io.Serializable;
+
+/**
+ * Clase que encapsula los mensajes enviados entre Cliente y Servidor.
+ * DEBE implementar Serializable para poder enviarse por Sockets.
+ */
+public class Message implements Serializable {
+    
+    // Identificador de versión para la serialización (Evita errores de versiones distintas)
+    private static final long serialVersionUID = 1L;
+
+    private ActionType action;  // Tipo de acción (ej. LOGIN, SHOOT)
+    private Object content;     // Datos extra (ej. nombre de usuario, coordenadas, tablero)
+    private String sender;      // Quién envía el mensaje (ej. "Luis")
+
+    // Constructor vacío (necesario para algunas operaciones de serialización)
+    public Message() {
+    }
+
+    // Constructor completo
+    public Message(ActionType action, Object content, String sender) {
+        this.action = action;
+        this.content = content;
+        this.sender = sender;
+    }
+
+    // Getters y Setters
+    public ActionType getAction() {
+        return action;
+    }
+
+    public void setAction(ActionType action) {
+        this.action = action;
+    }
+
+    public Object getContent() {
+        return content;
+    }
+
+    public void setContent(Object content) {
+        this.content = content;
+    }
+
+    public String getSender() {
+        return sender;
+    }
+
+    public void setSender(String sender) {
+        this.sender = sender;
+    }
+}

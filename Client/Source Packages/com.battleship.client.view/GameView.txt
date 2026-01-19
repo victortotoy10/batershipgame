@@ -1,0 +1,122 @@
+package com.battleship.client.view;
+
+import com.battleship.client.ClientApp;
+import com.battleship.model.ActionType;
+import com.battleship.model.Message;
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.ActionListener;
+
+/**
+ * Vista Principal del Juego.
+ * Muestra dos tableros: El propio (Izquierda) y el del Rival (Derecha).
+ * Requisito PDF: Módulo Cliente 6.c "Vista de Juego".
+ */
+public class GameView extends JFrame {
+
+    private ClientApp controller;
+    private String roomId;
+    
+    // Matrices de botones para los tableros (10x10)
+    private JButton[][] myBoard = new JButton[10][10];
+    private JButton[][] enemyBoard = new JButton[10][10];
+    
+    private JLabel lblEstado;
+
+    public GameView(ClientApp controller, String roomId) {
+        this.controller = controller;
+        this.roomId = roomId;
+        
+        configurarVentana();
+        iniciarComponentes();
+    }
+
+    private void configurarVentana() {
+        setTitle("Batalla Naval - Sala: " + roomId);
+        setSize(1000, 600); // Ventana ancha para dos tableros
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout(10, 10));
+    }
+
+    private void iniciarComponentes() {
+        // --- TÍTULO SUPERIOR ---
+        JPanel pnlTop = new JPanel();
+        pnlTop.setBackground(Color.BLACK);
+        lblEstado = new JLabel("Fase: Colocando Barcos (Próximamente)");
+        lblEstado.setForeground(Color.GREEN);
+        lblEstado.setFont(new Font("Monospaced", Font.BOLD, 18));
+        pnlTop.add(lblEstado);
+        add(pnlTop, BorderLayout.NORTH);
+
+        // --- PANEL CENTRAL (LOS DOS TABLEROS) ---
+        JPanel pnlTableros = new JPanel(new GridLayout(1, 2, 20, 0)); // 1 fila, 2 columnas
+        pnlTableros.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+
+        // 1. Tablero Propio (Izquierda)
+        JPanel pnlMyBoard = crearTablero("MI FLOTA", myBoard, Color.CYAN, false);
+        pnlTableros.add(pnlMyBoard);
+
+        // 2. Tablero Enemigo (Derecha)
+        JPanel pnlEnemyBoard = crearTablero("RADAR ENEMIGO", enemyBoard, Color.RED, true);
+        pnlTableros.add(pnlEnemyBoard);
+
+        add(pnlTableros, BorderLayout.CENTER);
+    }
+
+    /**
+     * Método auxiliar para crear un panel con una cuadrícula de 10x10 botones.
+     * @param titulo Texto superior
+     * @param grid Matriz donde guardaremos los botones
+     * @param colorFondo Color base
+     * @param esEnemigo Si es true, activamos los clics para disparar
+     */
+    private JPanel crearTablero(String titulo, JButton[][] grid, Color colorFondo, boolean esEnemigo) {
+        JPanel pnlPrincipal = new JPanel(new BorderLayout());
+        
+        // Etiqueta del tablero
+        JLabel lblTitulo = new JLabel(titulo, SwingConstants.CENTER);
+        lblTitulo.setFont(new Font("Arial", Font.BOLD, 14));
+        pnlPrincipal.add(lblTitulo, BorderLayout.NORTH);
+
+        // La rejilla de botones
+        JPanel pnlGrid = new JPanel(new GridLayout(10, 10)); // 10x10
+        
+        for (int i = 0; i < 10; i++) {
+            for (int j = 0; j < 10; j++) {
+                JButton btn = new JButton();
+                btn.setBackground(Color.WHITE);
+                btn.setBorder(BorderFactory.createLineBorder(Color.GRAY));
+                
+                // Guardamos la referencia en la matriz
+                grid[i][j] = btn;
+                
+                // Si es el tablero enemigo, agregamos acción de disparo
+                if (esEnemigo) {
+                    final int fila = i;
+                    final int col = j;
+                    btn.addActionListener(e -> disparar(fila, col));
+                } else {
+                    btn.setEnabled(false); // Mi tablero no se puede clicar (por ahora)
+                }
+                
+                pnlGrid.add(btn);
+            }
+        }
+        
+        pnlPrincipal.add(pnlGrid, BorderLayout.CENTER);
+        return pnlPrincipal;
+    }
+
+    private void disparar(int fila, int col) {
+        // Lógica de disparo (Enviaremos mensaje al servidor)
+        JOptionPane.showMessageDialog(this, "Disparo a coordenadas: " + fila + "," + col);
+        
+        // Efecto visual temporal (Pinta de gris el botón presionado)
+        enemyBoard[fila][col].setBackground(Color.GRAY);
+        enemyBoard[fila][col].setEnabled(false);
+        
+        // TODO: Enviar mensaje SHOOT al servidor
+        // controller.enviarMensaje(new Message(ActionType.SHOOT, fila + ":" + col, "Yo"));
+    }
+}

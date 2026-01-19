@@ -1,0 +1,35 @@
+package com.battleship.model;
+
+import java.io.Serializable;
+
+public enum ActionType implements Serializable {
+    // Autenticación
+    LOGIN, 
+    LOGIN_OK, 
+    LOGIN_FAIL,
+    
+    // Registro
+    REGISTER, 
+    REGISTER_OK, 
+    REGISTER_FAIL,
+    
+    // Gestión de Salas
+    CREATE_ROOM, 
+    JOIN_ROOM, 
+    ROOM_LIST,
+    GET_ROOMS,
+    
+    // Juego
+    READY,          
+    GAME_START,     
+    SHOOT,          
+    SHOOT_RESULT,   
+    TURN_CHANGE,    
+    GAME_OVER,
+    
+    // --- NUEVO: DESCONEXIÓN ---
+    PLAYER_LEFT,
+    
+    // Errores
+    ERROR
+}

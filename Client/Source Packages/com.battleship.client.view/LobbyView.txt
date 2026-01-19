@@ -1,0 +1,116 @@
+package com.battleship.client.view;
+
+import com.battleship.client.ClientApp;
+import com.battleship.model.ActionType;
+import com.battleship.model.Message;
+import com.battleship.model.Player;
+import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+
+public class LobbyView extends JFrame {
+
+    private ClientApp controller;
+    private Player myProfile;
+    private JTable tablaSalas;
+    private DefaultTableModel modeloTabla;
+
+    public LobbyView(ClientApp controller, Player myProfile) {
+        this.controller = controller;
+        this.myProfile = myProfile;
+        configurarVentana();
+        iniciarComponentes();
+    }
+
+    private void configurarVentana() {
+        setTitle("Lobby - Batalla Naval - " + myProfile.getUsername());
+        setSize(650, 480); // Un poco más ancho
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout(10, 10));
+    }
+
+    private void iniciarComponentes() {
+        // --- PANEL NORTE: INFO JUGADOR Y BOTÓN SALIR ---
+        JPanel pnlNorte = new JPanel(new BorderLayout());
+        pnlNorte.setBackground(new Color(230, 240, 255));
+        pnlNorte.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        // Panel Izquierdo (Textos)
+        JPanel pnlTextos = new JPanel(new GridLayout(2, 1));
+        pnlTextos.setOpaque(false);
+        
+        JLabel lblBienvenida = new JLabel("Bienvenido, Comandante " + myProfile.getUsername());
+        lblBienvenida.setFont(new Font("Arial", Font.BOLD, 18));
+        lblBienvenida.setForeground(new Color(0, 50, 100));
+        
+        String stats = String.format("Rango: %d Puntos  |  Victorias: %d  |  Derrotas: %d", 
+                myProfile.getTotalPoints(), myProfile.getGamesWon(), myProfile.getGamesLost());
+        JLabel lblStats = new JLabel(stats);
+        lblStats.setFont(new Font("Arial", Font.BOLD, 12));
+        lblStats.setForeground(Color.GRAY);
+        
+        pnlTextos.add(lblBienvenida);
+        pnlTextos.add(lblStats);
+        
+        // Panel Derecho (Botón Logout)
+        JButton btnLogout = new JButton("Cerrar Sesión");
+        btnLogout.setBackground(new Color(200, 50, 50)); // Rojo
+        btnLogout.setForeground(Color.WHITE);
+        btnLogout.setFocusPainted(false);
+        btnLogout.addActionListener(e -> controller.cerrarSesion());
+        
+        pnlNorte.add(pnlTextos, BorderLayout.CENTER);
+        pnlNorte.add(btnLogout, BorderLayout.EAST);
+
+        add(pnlNorte, BorderLayout.NORTH);
+
+        // --- CENTRO: TABLA ---
+        String[] columnas = {"Salas Disponibles"};
+        modeloTabla = new DefaultTableModel(columnas, 0);
+        tablaSalas = new JTable(modeloTabla);
+        tablaSalas.setRowHeight(25);
+        add(new JScrollPane(tablaSalas), BorderLayout.CENTER);
+
+        // --- SUR: BOTONES DE JUEGO ---
+        JPanel pnlSur = new JPanel();
+        JButton btnCrear = new JButton("Crear Sala Nueva");
+        JButton btnUnirse = new JButton("Unirse a Sala");
+        JButton btnRefrescar = new JButton("Refrescar Lista");
+
+        btnCrear.addActionListener(e -> crearSala());
+        btnUnirse.addActionListener(e -> unirseSala());
+        btnRefrescar.addActionListener(e -> pedirListaSalas());
+
+        pnlSur.add(btnCrear);
+        pnlSur.add(btnUnirse);
+        pnlSur.add(btnRefrescar);
+        add(pnlSur, BorderLayout.SOUTH);
+    }
+
+    private void crearSala() {
+        controller.enviarMensaje(new Message(ActionType.CREATE_ROOM, null, myProfile.getUsername()));
+    }
+
+    private void unirseSala() {
+        int fila = tablaSalas.getSelectedRow();
+        if (fila == -1) {
+            JOptionPane.showMessageDialog(this, "Selecciona una sala primero.");
+            return;
+        }
+        String textoSala = (String) modeloTabla.getValueAt(fila, 0);
+        String idSala = textoSala.replace("Sala Disponible: ", "").trim();
+        idSala = idSala.replace("Sala Creada: ", "").trim(); 
+        
+        controller.enviarMensaje(new Message(ActionType.JOIN_ROOM, idSala, myProfile.getUsername()));
+    }
+    
+    private void pedirListaSalas() {
+        modeloTabla.setRowCount(0);
+        controller.enviarMensaje(new Message(ActionType.GET_ROOMS, null, myProfile.getUsername()));
+    }
+
+    public void agregarSalaALaLista(String infoSala) {
+        modeloTabla.addRow(new Object[]{infoSala});
+    }
+}

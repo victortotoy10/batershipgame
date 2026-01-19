@@ -1,0 +1,52 @@
+package com.battleship.model;
+
+import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Representa un barco en el tablero.
+ * Requisito PDF: Módulo Librería - Clase Ship.
+ */
+public class Ship implements Serializable {
+    
+    private static final long serialVersionUID = 1L;
+
+    private int id;        // Identificador único (opcional)
+    private int size;      // Tamaño (ej. 5, 4, 3, 2)
+    private String type;   // "Portaviones", "Submarino", etc.
+    private boolean isVertical;
+    
+    // Coordenadas que ocupa este barco (ej. "0,0", "0,1", "0,2"...)
+    private List<String> coordinates = new ArrayList<>();
+    
+    // Vida (cuántas partes le quedan sanas)
+    private int health;
+
+    public Ship(int size, String type) {
+        this.size = size;
+        this.type = type;
+        this.health = size;
+        this.isVertical = false; // Por defecto horizontal
+    }
+
+    // Método para registrar dónde está colocado
+    public void addCoordinate(int row, int col) {
+        coordinates.add(row + "," + col);
+    }
+    
+    public void hit() {
+        if (health > 0) health--;
+    }
+    
+    public boolean isSunk() {
+        return health <= 0;
+    }
+
+    // Getters y Setters
+    public int getSize() { return size; }
+    public String getType() { return type; }
+    public List<String> getCoordinates() { return coordinates; }
+    public boolean isVertical() { return isVertical; }
+    public void setVertical(boolean isVertical) { this.isVertical = isVertical; }
+}

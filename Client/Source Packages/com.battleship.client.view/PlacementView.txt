@@ -1,0 +1,279 @@
+package com.battleship.client.view;
+
+import com.battleship.client.ClientApp;
+import com.battleship.model.ActionType;
+import com.battleship.model.Message;
+import com.battleship.model.Ship;
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Vista para colocar los barcos (Figura 2 del PDF).
+ * Permite seleccionar, rotar y posicionar la flota.
+ */
+public class PlacementView extends JFrame {
+
+    private ClientApp controller;
+    private JButton[][] gridButtons = new JButton[10][10];
+    
+    // Matriz lógica para validar que no se superpongan barcos
+    private Ship[][] boardLogic = new Ship[10][10];
+    
+    // La lista final de barcos que enviaremos al servidor
+    private List<Ship> myShips = new ArrayList<>();
+
+    // Variables de estado (Selección actual)
+    private Color colorSeleccionado = null;
+    private int tamanoSeleccionado = 0;
+    private String tipoSeleccionado = "";
+    private boolean esVertical = false; // false=Horizontal, true=Vertical
+    
+    // Inventario de barcos (Reglas del PDF)
+    private int cantRojos = 2;     // Tam 5
+    private int cantAmarillos = 4; // Tam 3
+    private int cantAzules = 2;    // Tam 4
+    private int cantVerdes = 2;    // Tam 2
+    
+    private JLabel lblInfo;
+
+    public PlacementView(ClientApp controller) {
+        this.controller = controller;
+        configurarVentana();
+        iniciarComponentes();
+    }
+
+    private void configurarVentana() {
+        setTitle("Colocando Barcos - Clic Der: Rotar");
+        setSize(600, 800);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout(10, 10));
+        getContentPane().setBackground(Color.WHITE);
+    }
+
+    private void iniciarComponentes() {
+        // --- 1. PANEL SUPERIOR (INVENTARIO) ---
+        JPanel pnlBarcos = new JPanel(new GridLayout(2, 2, 10, 10));
+        pnlBarcos.setBackground(Color.WHITE);
+        pnlBarcos.setBorder(BorderFactory.createTitledBorder("Selecciona tu Barco"));
+
+        // Creamos los botones de selección con sus cantidades iniciales
+        pnlBarcos.add(crearBotonSeleccion(Color.RED, 5, "Portaviones", cantRojos));
+        pnlBarcos.add(crearBotonSeleccion(new Color(240, 200, 0), 3, "Submarino", cantAmarillos));
+        pnlBarcos.add(crearBotonSeleccion(Color.BLUE, 4, "Acorazado", cantAzules));
+        pnlBarcos.add(crearBotonSeleccion(Color.GREEN, 2, "Destructor", cantVerdes));
+
+        add(pnlBarcos, BorderLayout.NORTH);
+
+        // --- 2. PANEL CENTRAL (TABLERO 10x10) ---
+        JPanel pnlGrid = new JPanel(new GridLayout(10, 10, 1, 1));
+        pnlGrid.setBorder(BorderFactory.createEmptyBorder(10, 20, 10, 20));
+        pnlGrid.setBackground(Color.WHITE);
+
+        for (int i = 0; i < 10; i++) {
+            for (int j = 0; j < 10; j++) {
+                JButton btn = new JButton();
+                btn.setBackground(new Color(230, 240, 255)); // Azul clarito (Agua)
+                btn.setBorder(BorderFactory.createLineBorder(Color.GRAY));
+                
+                final int r = i;
+                final int c = j;
+                
+                // Eventos del Mouse
+                btn.addMouseListener(new MouseAdapter() {
+                    @Override
+                    public void mousePressed(MouseEvent e) {
+                        if (SwingUtilities.isRightMouseButton(e)) {
+                            // Clic DERECHO -> Rotar
+                            esVertical = !esVertical;
+                            lblInfo.setText("Rotación: " + (esVertical ? "VERTICAL" : "HORIZONTAL"));
+                        } else {
+                            // Clic IZQUIERDO -> Intentar poner barco
+                            intentarColocarBarco(r, c);
+                        }
+                    }
+                });
+                
+                gridButtons[i][j] = btn;
+                pnlGrid.add(btn);
+            }
+        }
+        add(pnlGrid, BorderLayout.CENTER);
+
+        // --- 3. PANEL INFERIOR (ESTADO Y BOTÓN LISTO) ---
+        JPanel pnlSur = new JPanel(new BorderLayout());
+        pnlSur.setBackground(Color.WHITE);
+        
+        lblInfo = new JLabel("Selecciona un barco arriba. Clic DERECHO para rotar.");
+        lblInfo.setFont(new Font("Arial", Font.BOLD, 14));
+        lblInfo.setHorizontalAlignment(SwingConstants.CENTER);
+        pnlSur.add(lblInfo, BorderLayout.NORTH);
+        
+        JButton btnListo = new JButton("¡FLOTA LISTA! (ENVIAR)");
+        btnListo.setFont(new Font("Arial", Font.BOLD, 16));
+        btnListo.setBackground(new Color(34, 139, 34)); // Verde bosque
+        btnListo.setForeground(Color.WHITE);
+        
+        // Acción del botón Listo
+        btnListo.addActionListener(e -> enviarBarcosAlServidor());
+        
+        pnlSur.add(btnListo, BorderLayout.SOUTH);
+        add(pnlSur, BorderLayout.SOUTH);
+    }
+    
+    /**
+     * Crea un panel seleccionable que representa un tipo de barco.
+     */
+    private JPanel crearBotonSeleccion(Color color, int size, String nombre, int cantidadInicial) {
+        JPanel pnl = new JPanel(new BorderLayout());
+        pnl.setBackground(Color.WHITE);
+        pnl.setBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY, 2));
+        pnl.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        
+        // Texto
+        JLabel lbl = new JLabel(nombre + " (" + size + ")", SwingConstants.CENTER);
+        pnl.add(lbl, BorderLayout.NORTH);
+        
+        // Dibujo de los cuadritos
+        JPanel pnlDibujo = new JPanel(new FlowLayout());
+        pnlDibujo.setBackground(Color.WHITE);
+        for(int k=0; k<size; k++) {
+            JPanel cuadrito = new JPanel();
+            cuadrito.setPreferredSize(new Dimension(15, 15));
+            cuadrito.setBackground(color);
+            cuadrito.setBorder(BorderFactory.createLineBorder(Color.BLACK));
+            pnlDibujo.add(cuadrito);
+        }
+        pnl.add(pnlDibujo, BorderLayout.CENTER);
+        
+        // Evento de selección
+        pnl.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                // Verificar si quedan barcos disponibles
+                if (obtenerCantidad(color) > 0) {
+                    colorSeleccionado = color;
+                    tamanoSeleccionado = size;
+                    tipoSeleccionado = nombre;
+                    
+                    lblInfo.setText("Seleccionado: " + nombre + ". Clic en tablero para poner.");
+                    lblInfo.setForeground(Color.BLACK);
+                    
+                    // Feedback visual simple (cambiar borde del panel seleccionado)
+                   ((JComponent)e.getSource()).setBorder(BorderFactory.createLineBorder(Color.BLACK, 3));
+                } else {
+                    JOptionPane.showMessageDialog(null, "¡Ya usaste todos los " + nombre + "s!");
+                }
+            }
+        });
+        
+        return pnl;
+    }
+    
+    // Métodos auxiliares de inventario
+    private int obtenerCantidad(Color c) {
+        if (c.equals(Color.RED)) return cantRojos;
+        if (c.equals(new Color(240, 200, 0))) return cantAmarillos;
+        if (c.equals(Color.BLUE)) return cantAzules;
+        if (c.equals(Color.GREEN)) return cantVerdes;
+        return 0;
+    }
+    
+    private void decrementarCantidad(Color c) {
+        if (c.equals(Color.RED)) cantRojos--;
+        else if (c.equals(new Color(240, 200, 0))) cantAmarillos--;
+        else if (c.equals(Color.BLUE)) cantAzules--;
+        else if (c.equals(Color.GREEN)) cantVerdes--;
+    }
+
+    /**
+     * Lógica principal: Intenta poner un barco en la coordenada (fila, col)
+     */
+    private void intentarColocarBarco(int fila, int col) {
+        // 1. Validaciones básicas
+        if (colorSeleccionado == null) {
+            JOptionPane.showMessageDialog(this, "Primero selecciona un barco del panel superior.");
+            return;
+        }
+        
+        if (obtenerCantidad(colorSeleccionado) <= 0) {
+            JOptionPane.showMessageDialog(this, "No te quedan barcos de este tipo.");
+            return;
+        }
+
+        // 2. Calcular qué casillas ocuparía
+        List<Point> puntosAocupar = new ArrayList<>();
+        
+        for (int k = 0; k < tamanoSeleccionado; k++) {
+            int f = esVertical ? fila + k : fila;
+            int c = esVertical ? col : col + k;
+            
+            // a) ¿Se sale del mapa?
+            if (f >= 10 || c >= 10) {
+                lblInfo.setText("¡Error! El barco se sale del tablero.");
+                lblInfo.setForeground(Color.RED);
+                return;
+            }
+            
+            // b) ¿Choca con otro barco?
+            if (boardLogic[f][c] != null) {
+                lblInfo.setText("¡Error! Ya hay un barco ahí.");
+                lblInfo.setForeground(Color.RED);
+                return;
+            }
+            
+            puntosAocupar.add(new Point(f, c));
+        }
+        
+        // 3. ¡Colocación exitosa!
+        Ship nuevoBarco = new Ship(tamanoSeleccionado, tipoSeleccionado);
+        nuevoBarco.setVertical(esVertical);
+        
+        // Pintamos el tablero y guardamos la lógica
+        for (Point p : puntosAocupar) {
+            gridButtons[p.x][p.y].setBackground(colorSeleccionado);
+            // Bloqueamos el botón para que no se pueda clicar encima de nuevo
+            // gridButtons[p.x][p.y].setEnabled(false); // Opcional
+            
+            boardLogic[p.x][p.y] = nuevoBarco;
+            nuevoBarco.addCoordinate(p.x, p.y);
+        }
+        
+        myShips.add(nuevoBarco);
+        decrementarCantidad(colorSeleccionado);
+        
+        lblInfo.setText("Barco colocado. Restantes de este tipo: " + obtenerCantidad(colorSeleccionado));
+        lblInfo.setForeground(Color.BLUE);
+    }
+    
+    /**
+     * Envía la lista de barcos al servidor cuando el usuario termina.
+     */
+    private void enviarBarcosAlServidor() {
+        int barcosPuestos = myShips.size();
+        // Según PDF son 10 barcos totales (2+4+2+2)
+        if (barcosPuestos < 10) {
+            int resp = JOptionPane.showConfirmDialog(this, 
+                "Te faltan barcos (" + barcosPuestos + "/10). ¿Enviar de todas formas (Prueba)?",
+                "Flota Incompleta", JOptionPane.YES_NO_OPTION);
+            
+            if (resp != JOptionPane.YES_OPTION) return;
+        }
+        
+        // Enviar mensaje READY con la lista de barcos
+        controller.enviarMensaje(new Message(ActionType.READY, (java.io.Serializable) myShips, "Cliente"));
+        
+        lblInfo.setText("¡Flota enviada! Esperando al oponente...");
+        lblInfo.setForeground(new Color(0, 100, 0));
+        
+        // Deshabilitamos todo para que no siga editando
+        getContentPane().setEnabled(false);
+    }
+    public List<Ship> getMyShips() {
+    return myShips;
+}
+}

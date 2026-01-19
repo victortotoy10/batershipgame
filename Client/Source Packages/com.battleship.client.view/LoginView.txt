@@ -1,0 +1,138 @@
+package com.battleship.client.view;
+
+import com.battleship.client.ClientApp;
+import com.battleship.model.ActionType;
+import com.battleship.model.Message;
+import javax.swing.*;
+import java.awt.*;
+
+public class LoginView extends JFrame {
+
+    private ClientApp controller;
+    private JTextField txtUser;
+    private JPasswordField txtPass;
+    
+    // Colores
+    private final Color COLOR_MAR = new Color(0, 40, 80);
+    private final Color COLOR_BOTON = new Color(0, 100, 200);
+    private final Color COLOR_BOTON_REG = new Color(0, 150, 100); // Verde para registro
+
+    public LoginView(ClientApp controller) {
+        this.controller = controller;
+        configurarVentana();
+        iniciarComponentes();
+    }
+
+    private void configurarVentana() {
+        setTitle("Acceso a Batalla Naval");
+        setSize(400, 560);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        setResizable(false);
+        getContentPane().setBackground(COLOR_MAR);
+        setLayout(null);
+    }
+
+    private void iniciarComponentes() {
+        // TÍTULO
+        JLabel lblTitulo = new JLabel("BATTLESHIP");
+        lblTitulo.setFont(new Font("Stencil", Font.BOLD, 40));
+        lblTitulo.setForeground(Color.WHITE);
+        lblTitulo.setHorizontalAlignment(SwingConstants.CENTER);
+        lblTitulo.setBounds(0, 40, 400, 50);
+        add(lblTitulo);
+        
+        JLabel lblSub = new JLabel("COMMANDER LOGIN");
+        lblSub.setFont(new Font("Arial", Font.BOLD, 14));
+        lblSub.setForeground(Color.CYAN);
+        lblSub.setHorizontalAlignment(SwingConstants.CENTER);
+        lblSub.setBounds(0, 90, 400, 20);
+        add(lblSub);
+
+        // FORMULARIO
+        JLabel lblUser = new JLabel("USUARIO:");
+        lblUser.setForeground(Color.WHITE);
+        lblUser.setBounds(50, 160, 300, 20);
+        add(lblUser);
+
+        txtUser = new JTextField();
+        txtUser.setBounds(50, 180, 300, 40);
+        txtUser.setFont(new Font("Arial", Font.PLAIN, 16));
+        txtUser.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+        add(txtUser);
+
+        JLabel lblPass = new JLabel("CONTRASEÑA:");
+        lblPass.setForeground(Color.WHITE);
+        lblPass.setBounds(50, 240, 300, 20);
+        add(lblPass);
+
+        txtPass = new JPasswordField();
+        txtPass.setBounds(50, 260, 300, 40);
+        txtPass.setFont(new Font("Arial", Font.PLAIN, 16));
+        txtPass.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+        add(txtPass);
+
+        // BOTÓN INGRESAR
+        JButton btnLogin = new JButton("INGRESAR AL SISTEMA");
+        btnLogin.setBounds(50, 340, 300, 50);
+        btnLogin.setBackground(COLOR_BOTON);
+        btnLogin.setForeground(Color.WHITE);
+        btnLogin.setFont(new Font("Arial", Font.BOLD, 16));
+        btnLogin.setFocusPainted(false);
+        btnLogin.addActionListener(e -> intentarLogin());
+        add(btnLogin);
+        
+        // --- NUEVO: BOTÓN REGISTRO ---
+        JButton btnRegistro = new JButton("¿NUEVO RECLUTA? CREAR CUENTA");
+        btnRegistro.setBounds(50, 410, 300, 40);
+        btnRegistro.setBackground(COLOR_BOTON_REG);
+        btnRegistro.setForeground(Color.WHITE);
+        btnRegistro.setFont(new Font("Arial", Font.BOLD, 14));
+        btnRegistro.setFocusPainted(false);
+        btnRegistro.addActionListener(e -> mostrarDialogoRegistro());
+        add(btnRegistro);
+    }
+
+    private void intentarLogin() {
+        String u = txtUser.getText().trim();
+        String p = new String(txtPass.getPassword()).trim();
+        if (!u.isEmpty() && !p.isEmpty()) {
+            controller.enviarMensaje(new Message(ActionType.LOGIN, u + "," + p, "Cliente"));
+        } else {
+            JOptionPane.showMessageDialog(this, "Ingrese credenciales.");
+        }
+    }
+    
+    // --- LÓGICA DEL POPUP DE REGISTRO ---
+    private void mostrarDialogoRegistro() {
+        JTextField fNombre = new JTextField();
+        JTextField fApellido = new JTextField();
+        JTextField fUser = new JTextField();
+        JPasswordField fPass = new JPasswordField();
+        
+        Object[] message = {
+            "Nombre:", fNombre,
+            "Apellido:", fApellido,
+            "Usuario:", fUser,
+            "Contraseña:", fPass
+        };
+
+        int option = JOptionPane.showConfirmDialog(this, message, "Registro de Nuevo Comandante", JOptionPane.OK_CANCEL_OPTION);
+        if (option == JOptionPane.OK_OPTION) {
+            String n = fNombre.getText().trim();
+            String a = fApellido.getText().trim();
+            String u = fUser.getText().trim();
+            String p = new String(fPass.getPassword()).trim();
+            
+            if (n.isEmpty() || a.isEmpty() || u.isEmpty() || p.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Todos los campos son obligatorios.");
+            } else {
+                // Enviar mensaje de registro: "nombre,apellido,user,pass"
+                String payload = n + "," + a + "," + u + "," + p;
+                controller.enviarMensaje(new Message(ActionType.REGISTER, payload, "Anonimo"));
+            }
+        }
+    }
+    
+    public void cerrar() { dispose(); }
+}

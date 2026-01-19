@@ -1,0 +1,179 @@
+package com.battleship.server.game;
+
+import com.battleship.model.ActionType;
+import com.battleship.model.Message;
+import com.battleship.model.Player;
+import com.battleship.model.Ship;
+import com.battleship.server.ClientHandler;
+import com.battleship.server.ServerApp;
+import com.battleship.server.dao.PlayerDAO; // Importante para guardar la victoria por abandono
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+public class GameRoom {
+    
+    private String roomId;
+    private Player player1;
+    private Player player2;
+    private ClientHandler handler1;
+    private ClientHandler handler2;
+    
+    private boolean isFull = false;
+    
+    // Listas de barcos
+    private List<Ship> ships1 = new ArrayList<>();
+    private List<Ship> ships2 = new ArrayList<>();
+    private boolean ready1 = false;
+    private boolean ready2 = false;
+    
+    // Estado
+    private String turnUsername; 
+    private boolean gameOver = false;
+    
+    // Estadísticas Monitor
+    private int totalDisparos = 0;
+    private int totalAciertos = 0;
+    private int barcosHundidos = 0;
+
+    public GameRoom(Player p1, ClientHandler h1) {
+        this.roomId = UUID.randomUUID().toString().substring(0, 4);
+        this.player1 = p1;
+        this.handler1 = h1;
+    }
+
+    public boolean join(Player p2, ClientHandler h2) {
+        if (!isFull) {
+            this.player2 = p2;
+            this.handler2 = h2;
+            this.isFull = true;
+            return true;
+        }
+        return false;
+    }
+    
+    public boolean isFull() { return isFull; } 
+    
+    public void setPlayerShips(String username, List<Ship> ships) {
+        if (player1.getUsername().equals(username)) {
+            this.ships1 = ships;
+            this.ready1 = true;
+        } else if (player2 != null && player2.getUsername().equals(username)) {
+            this.ships2 = ships;
+            this.ready2 = true;
+        }
+    }
+    
+    public boolean areBothReady() {
+        if (ready1 && ready2) {
+            if (turnUsername == null) turnUsername = player1.getUsername();
+            return true;
+        }
+        return false;
+    }
+    
+    // --- LÓGICA DE JUEGO (Igual que antes) ---
+    public String procesarDisparo(String shooterUser, int x, int y) {
+        if (gameOver) return "ERROR_GAME_OVER";
+        if (!shooterUser.equals(turnUsername)) return "ERROR_TURNO"; 
+        
+        totalDisparos++;
+        List<Ship> targetShips = (shooterUser.equals(player1.getUsername())) ? ships2 : ships1;
+        String result = "AGUA";
+        
+        for (Ship barco : targetShips) {
+            for (String coord : barco.getCoordinates()) {
+                if (coord.equals(x + "," + y)) {
+                    barco.hit(); 
+                    result = barco.isSunk() ? "HUNDIDO" : "TOCADO";
+                    totalAciertos++;
+                    if (result.equals("HUNDIDO")) barcosHundidos++;
+                    break;
+                }
+            }
+            if (!result.equals("AGUA")) break;
+        }
+        
+        if (todosHundidos(targetShips)) {
+            gameOver = true;
+            // Nota: Aquí NO borramos la sala todavía, esperamos a que ellos salgan
+            // o se desconecten para borrarla.
+            return "VICTORIA";
+        }
+        
+        cambiarTurno();
+        return result;
+    }
+    
+    private void cambiarTurno() {
+        if (turnUsername.equals(player1.getUsername())) {
+            turnUsername = player2.getUsername();
+        } else {
+            turnUsername = player1.getUsername();
+        }
+    }
+    
+    private boolean todosHundidos(List<Ship> flota) {
+        for (Ship s : flota) if (!s.isSunk()) return false;
+        return true;
+    }
+
+    // =========================================================================
+    //   LÓGICA DE COHERENCIA: DESCONEXIONES Y LIMPIEZA
+    // =========================================================================
+    
+    public synchronized void notificarDesconexion(String usernameDesconectado) {
+        // Si la sala ya terminó (game over normal), solo la quitamos de la lista y salimos
+        if (gameOver) {
+            ServerApp.rooms.remove(this);
+            return;
+        }
+        
+        gameOver = true; // Marcamos fin forzado
+
+        // CASO 1: Creador se va estando solo (Nadie se unió aún)
+        if (player2 == null) {
+            System.out.println("Sala " + roomId + " eliminada (Creador abandonó antes de iniciar).");
+            ServerApp.rooms.remove(this);
+            return;
+        }
+
+        // CASO 2: Hay dos jugadores y uno se va (Rage Quit o caída de red)
+        ClientHandler sobreviviente = null;
+        String survivorName = "";
+        
+        // Identificar quién se fue y quién queda
+        if (player1 != null && player1.getUsername().equals(usernameDesconectado)) {
+            sobreviviente = handler2;
+            survivorName = player2.getUsername();
+        } else if (player2 != null && player2.getUsername().equals(usernameDesconectado)) {
+            sobreviviente = handler1;
+            survivorName = player1.getUsername();
+        }
+
+        if (sobreviviente != null) {
+            // A. Avisar al sobreviviente
+            String msg = "El oponente se desconectó. ¡Ganas por abandono! (+100 Puntos)";
+            sobreviviente.enviarMensaje(new Message(ActionType.PLAYER_LEFT, msg, "Server"));
+            
+            // B. JUSTICIA: Darle los puntos al sobreviviente en la Base de Datos
+            System.out.println("Victoria por abandono para: " + survivorName);
+            new PlayerDAO().updateStats(survivorName, usernameDesconectado);
+        }
+
+        // C. LIMPIEZA: Borrar la sala de la memoria del servidor
+        System.out.println("Cerrando sala " + roomId + " por desconexión en partida.");
+        ServerApp.rooms.remove(this);
+    }
+
+    // Getters
+    public String getRoomId() { return roomId; }
+    public Player getPlayer1() { return player1; }
+    public Player getPlayer2() { return player2; }
+    public ClientHandler getHandler1() { return handler1; }
+    public ClientHandler getHandler2() { return handler2; }
+    public String getTurnUsername() { return turnUsername; }
+    public int getTotalDisparos() { return totalDisparos; }
+    public int getTotalAciertos() { return totalAciertos; }
+    public int getBarcosHundidos() { return barcosHundidos; }
+}

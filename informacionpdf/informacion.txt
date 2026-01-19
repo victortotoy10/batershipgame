@@ -1,0 +1,614 @@
+Proyecto:
+ Batalla
+ Naval
+ 
+Objetivo
+ General
+ 
+● Desarrollar un sistema distribuido cliente-servidor para el juego clásico "Batalla 
+Naval" (Battleships). 
+Objetivos
+ 
+específicos
+ 
+● El sistema permitirá a múltiples jugadores conectarse a un servidor central, crear o 
+unirse a salas de juego (limitadas a dos jugadores) y competir.  
+● El servidor mantendrá un historial persistente de las victorias y derrotas de los 
+jugadores. 
+A.
+ Arquitectura
+ 
+del
+ Sistema:
+ Modelo
+ Cliente-Servidor
+ 
+La arquitectura es fundamental en un sistema distribuido. Usaremos un modelo 
+cliente-servidor centralizado. 
+Server
+ 
+(Central
+ Hub):
+ Actúa como el cerebro y el árbitro. Gestiona el estado de todas las 
+partidas, la creación de salas, las conexiones de los clientes y el acceso a la base de datos 
+(historial). 
+Server
+ 
+(Monitor):
+ El Monitor se conecta al Central
+ Hub
+ (IP y puerto) igual que un jugador; 
+sin embargo, solo un usuario tipo administrador puede ingresar a esta GUI. Desde este 
+servidor se mostrarán las salas (máximo cuatro salas) y los jugadores en línea mostrando 
+los puntajes respectivos de cada jugador.  
+F
+igura
+ 
+1.
+ Servidor (monitor). 
+Clientes
+ 
+(Jugadores):
+ Son las aplicaciones de escritorio Java Swing. Se conectan al 
+servidor, envían las acciones del usuario (ej. "disparar a C5") y actualiza su interfaz gráfica 
+según las respuestas del servidor (ej. "¡Tocado!", "Turno del oponente"). 
+B.
+ Módulos
+ Principales
+ 
+del
+ Proyecto.
+ 
+Módulo
+ Servidor
+ 
+(Backend)
+ 
+1. Gestor de Conexiones (Basado en Hilos): 
+a. Utiliza un ServerSocket de Java en un puerto específico (ej. 9090) para 
+escuchar conexiones entrantes. 
+b. Cuando un cliente se conecta (serverSocket.accept()), el servidor crea un 
+nuevo hilo (Thread) para gestionar la comunicación con ese cliente. Esto es 
+clave para la concurrencia y para manejar múltiples jugadores a la vez. 
+2. Gestor de Salas (Lobby): 
+a. Mantiene una lista de las salas de juego activas (List<GameRoom>), máximo 
+cuatro. 
+b. Funciones: 
+i. 
+createRoom(player1): Crea una sala nueva con un jugador. 
+ii. 
+iii. 
+joinRoom(player2, roomID): Añade un segundo jugador a una sala. 
+Valida que la sala no esté llena (límite de 2). 
+listRooms(): Envía al cliente una lista de salas disponibles (que solo 
+tienen 1 jugador). 
+3. Motor de Lógica del Juego: 
+a. Cada instancia de GameRoom (o un controlador asociado) maneja la lógica 
+de una partida. 
+b. Almacena los tableros de ambos jugadores. 
+c. Gestiona los turnos. 
+d. Valida los disparos (processShot()), determina si es "Agua", "Tocado" o 
+"Hundido". 
+e. Detecta la condición de victoria (todos los barcos del oponente hundidos). 
+4. Módulo de Persistencia (Historial): 
+a. Se encarga de leer y escribir el historial de los jugadores. 
+b. Almacenamiento: una base de datos en PostgreSQL. 
+c. Datos a guardar: nombre, apellido, usuario, clave, avatar, puntajes, 
+partidas_ganadas, partidas_perdidas. 
+d. Cuando una partida termina, el Motor de Juego notifica a este módulo para 
+actualizar las estadísticas. 
+Interfaz
+ Gráfica
+ 
+del
+ Monitor
+ 
+(Java
+ Swing)
+ 
+La GUI del Monitor.jar tendría varios paneles: 
+● Lista de Salas Activas (un JTable): 
+○ Columna 1: ID de Sala (ej. "Sala 1") 
+○ Columna 2: Jugador 1 (ej. "Nico") 
+○ Columna 3: Jugador 2 (ej. "Ana") 
+○ Columna 4: Estado (ej. "En Juego", "Esperando oponente") 
+○ Columna 5: Turno (ej. "Turno de Nico") 
+● Estadísticas de Partida (al seleccionar una sala de la tabla): 
+○ "¿Quién va ganando?": En Batalla Naval, esto es difícil de saber hasta el 
+f
+inal. Lo medimos por efectividad. 
+○ Un panel que muestra: 
+■ Jugador 1 (Nico): 
+■ Disparos Totales: 15 
+■ Aciertos: 4 
+■ Barcos Hundidos: 1/5 
+■ Jugador 2 (Ana): 
+■ Disparos Totales: 14 
+■ Aciertos: 3 
+■ Barcos Hundidos: 0/5 
+Módulo
+ Cliente
+ 
+(Frontend
+ 
+ Java
+ Swing)
+ 
+5. Conexión de Red: 
+a. Utiliza Socket de Java para conectarse a la IP y puerto del servidor. 
+b. Mantiene un ObjectOutputStream para enviar objetos (o strings) al servidor 
+y un ObjectInputStream para recibirlos. 
+6. Vistas (GUI con Swing): 
+a. Vista de Login/Registro: Pide un nombre de usuario. 
+b. Vista de Lobby (Sala de Espera): 
+i. 
+Muestra un JList con las salas disponibles (obtenidas del servidor). 
+ii. 
+iii. 
+Botones: "Crear Sala" y "Unirse a Sala". 
+Muestra el historial del jugador (ej. "Victorias: 5, Derrotas: 3"). 
+c. Vista de Juego (GameView): 
+i. 
+Antes de jugar el usuario debe colocar los barcos sobre el tablero, 
+como se ve en la figura 2; el jugador debe colocar todos sus barcos 
+en el tablero; en la figura 2 se detalla que existen cuatro tipos de 
+barcos y de cada uno existen dos, a excepción de uno que tiene 
+cuatro.  
+ii. 
+iii. 
+iv. 
+v. 
+El componente principal. Muestra dos tableros (JPanel con una 
+cuadrícula de JButton o JLabel). 
+Mi Tablero: Muestra mis barcos y los disparos del oponente. 
+Tablero del Oponente: Tablero vacío donde hago clic para disparar. 
+Los botones/celdas cambian de color (azul para agua, rojo para 
+tocado). 
+Un JLabel de estado: "Es tu turno", "Esperando al oponente...", 
+"¡Ganaste!". 
+F
+igura
+ 
+2.
+ Tablero inicial del jugador. 
+C.
+ Protocolo
+ 
+de
+ Comunicación
+ 
+(Ejemplo
+ 
+de
+ Mensajes
+ TCP).
+ 
+Para que el cliente y el servidor se entiendan, deben definir un protocolo de mensajes 
+simple (pueden ser strings o objetos serializados). 
+Cliente -> Servidor: 
+● "LOGIN:usuario123" 
+● "GET_ROOMS" (Pedir lista de salas) 
+● "CREATE_ROOM" 
+● "JOIN_ROOM:12" (Unirse a la sala con ID 12) 
+● "SHOOT:C:5" (Disparar a la coordenada C5) 
+● "PLACE_SHIPS:[datos_de_barcos]" (Enviar posiciones al inicio) 
+Servidor -> Cliente: 
+● "LOGIN_OK:5:3" (Login correcto. Envía historial: 5 victorias, 3 derrotas) 
+● "ROOM_LIST:[lista_de_salas]" 
+● "GAME_START:oponente_juan" (Inicia el juego. Tu oponente es "juan") 
+● "YOUR_TURN" 
+● "OPPONENT_TURN" 
+● "SHOT_RESULT:HIT:C:5" (Tu disparo en C5 fue "Tocado") 
+● "OPPONENT_SHOT:MISS:A:1" (El oponente disparó en A1 y falló) 
+● "GAME_OVER:WIN" 
+D.
+ Mecánica
+ 
+del
+ 
+juego
+ 
+E.
+ Stack
+ Tecnológico
+ 
+● Lenguaje: Java 8 (o superior). 
+● GUI: Java Swing. 
+● Red: java.net.Socket y java.net.ServerSocket (TCP). 
+● Concurrencia: java.lang.Thread o ExecutorService en el servidor. 
+● Persistencia: PostgreSQL y uso de JPA. 
+F
+.Entregables
+ 
+● Código fuente en Java. 
+● Documentos: 
+○ Documento del proyecto. 
+○ Especificación de Requerimientos de Software. 
+○ Diseño de Arquitectura de Software. 
+G.
+ Rúbrica
+ 
+ Excelente
+ Bueno
+ Suficiente
+ Insuficiente
+ 
+Arquitectura
+ 
+de
+ 
+Sistema
+ 
+Distribuido
+ 
+y
+ Red
+ 
+(15%)
+ 
+El servidor 
+gestiona 
+múltiples clientes 
+concurrentes sin 
+fallos. El 
+protocolo de 
+comunicación es 
+robusto, 
+eficiente y 
+maneja 
+desconexiones 
+inesperadas (ej. 
+un cliente se cae) 
+sin afectar al 
+servidor o a otras 
+partidas. 
+El servidor 
+maneja múltiples 
+clientes, pero 
+puede ser 
+inestable con 
+desconexiones 
+abruptas. El 
+protocolo 
+funciona para el 
+"camino feliz", 
+pero le falta 
+manejo de 
+errores. 
+El sistema es 
+funcional 
+(cliente-servidor), 
+pero la 
+concurrencia es 
+parcial (ej. solo 
+maneja una 
+partida a la vez, 
+bloqueando a 
+nuevos clientes) 
+o muy inestable. 
+No existe una 
+separación real 
+cliente-servidor o 
+la comunicación 
+de red es 
+fundamentalmen
+te defectuosa. 
+13-15
+ 
+10-12
+ 
+7-9
+ 
+0-6
+ 
+Funcionalidad
+ 
+del
+ Servidor
+ 
+(Backend)
+ 
+(15%)
+ 
+La lógica de 
+salas (crear, unir, 
+listar) funciona 
+perfectamente. 
+El motor de 
+juego es 
+impecable 
+(turnos, 
+validación, 
+victoria). La 
+persistencia con 
+PostgreSQL y 
+JPA  es correcta 
+y eficiente. 
+La lógica de 
+salas y juego 
+funcionan, pero 
+con errores 
+menores (ej. un 
+error al contar 
+turnos). La 
+persistencia 
+funciona, pero 
+puede ser 
+ineficiente o no 
+usar JPA 
+correctamente. 
+Se implementa la 
+lógica básica del 
+juego, pero 
+faltan 
+componentes 
+clave (ej. no hay 
+historial o el 
+lobby  es muy 
+simple). 
+El motor del 
+juego no 
+funciona o la 
+persistencia  no 
+está 
+implementada. 
+13-15
+ 
+10-12
+ 
+7-9
+ 
+0-6
+ 
+Funcionalidad
+ 
+del
+ Cliente
+ 
+(15%)
+ 
+La GUI de Swing 
+es intuitiva, 
+robusta y 
+actualiza su 
+estado en 
+tiempo real 
+según los 
+mensajes del 
+servidor (ej. "Tu 
+Turno" , "Tocado" 
+). Todas las vistas 
+(Login , Lobby , 
+Juego ) están 
+completas. 
+La GUI es 
+funcional y 
+permite jugar 
+una partida 
+completa, pero 
+puede tener 
+errores visuales o 
+de actualización 
+de estado (ej. el 
+tablero del 
+oponente no se 
+actualiza ). 
+La GUI es muy 
+básica, permite 
+conectarse y 
+enviar disparos , 
+pero faltan vistas 
+clave como el 
+Lobby o el 
+historial. 
+El cliente no se 
+conecta, se 
+bloquea 
+constantemente 
+o es inutilizable. 
+13-15
+ 
+10-12
+ 
+7-9
+ 
+0-6
+ 
+Funcionalidad
+ 
+del
+ Servidor
+ 
+(Monitor)
+ 
+(15%)
+ 
+El monitor se 
+autentica 
+correctamente y 
+muestra una 
+vista en tiempo 
+real de todas las 
+salas activas , 
+jugadores y sus 
+estados/turnos. 
+Las estadísticas 
+de partida son 
+precisas. 
+El monitor se 
+conecta y 
+muestra las salas 
+activas , pero la 
+información 
+puede no ser en 
+tiempo real 
+(requiere 
+refrescar) o las 
+estadísticas son 
+incorrectas/inco
+mpletas. 
+El monitor se 
+conecta pero 
+solo muestra 
+información muy 
+básica (ej. un log 
+de eventos o lista 
+de usuarios, pero 
+no el estado de 
+las salas ). 
+El módulo de 
+monitor no fue 
+implementado. 
+13-15
+ 
+10-12
+ 
+7-9
+ 
+0-6
+ 
+Calidad
+ 
+del
+ 
+Código
+ 
+y
+ Gestión
+ 
+de
+ IA
+ 
+(20%)
+ 
+El código es 
+limpio, está bien 
+estructurado y 
+sigue principios 
+de diseño. El 
+equipo 
+demuestra 
+propiedad total 
+sobre el código, 
+explicando por 
+qué se usaron 
+ciertos patrones 
+o cómo funciona 
+el código 
+generado por IA 
+(ej. "Usamos IA 
+para el 
+boilerplate de 
+JPA, y luego lo 
+modificamos 
+para..."). 
+El código es 
+funcional. El 
+equipo entiende 
+qué hace la 
+mayor parte del 
+código (incluido 
+el de IA), pero 
+tiene dificultades 
+para explicar el 
+por qué de 
+decisiones de 
+diseño complejas 
+o cómo depurar 
+errores en él. 
+El código es 
+desordenado, 
+con estilos 
+inconsistentes 
+(típico de "copiar 
+y pegar" de IA 
+sin refinar). El 
+equipo solo 
+puede explicar 
+las partes que 
+escribieron 
+manualmente y 
+no el código 
+asistido por IA. 
+El código es un 
+"Frankenstein" 
+de piezas 
+generadas por IA 
+que el equipo no 
+puede explicar, 
+depurar o 
+modificar. 
+15-20
+ 
+10-14
+ 
+5-9
+ 
+0-4
+ 
+Documentación
+ 
+y
+ Presentación
+ 
+(10%)
+ 
+Se entregan 
+todos los 
+documentos 
+(SRS , Diseño ) y 
+son claros, 
+detallados y 
+profesionales. La 
+demo en vivo es 
+fluida y todos los 
+miembros del 
+equipo  
+demuestran 
+Se entregan los 
+documentos, 
+pero son 
+superficiales o 
+no coinciden con 
+la 
+implementación 
+final. En la demo, 
+solo el 
+responsable  o 
+1-2 miembros 
+dominan el tema. 
+Los documentos  
+son solo un 
+borrador o están 
+incompletos. La 
+demo tiene fallos 
+técnicos y el 
+equipo muestra 
+poca 
+preparación. 
+No se entregan 
+documentos o la 
+presentación/de
+mo no es 
+funcional. 
+dominio técnico 
+y pueden 
+responder 
+preguntas. 
+8-10
+ 
+H.
+ Grupos
+ 
+de
+ 
+trabajo
+ 
+5-7
+ 
+3-6
+ 
+Los grupos se conformarán de cuatro personas como máximo y mínimo dos. 
+Elegir a un responsable del grupo. 
+0-2
+ 

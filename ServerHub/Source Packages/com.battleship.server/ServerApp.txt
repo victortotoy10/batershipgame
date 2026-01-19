@@ -1,0 +1,48 @@
+package com.battleship.server;
+
+import com.battleship.server.game.GameRoom;
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.util.ArrayList;
+import java.util.List;
+
+public class ServerApp {
+
+    private static final int PORT = 9090;
+    
+    // Listas globales estáticas
+    public static List<ClientHandler> connectedClients = new ArrayList<>();
+    public static List<GameRoom> rooms = new ArrayList<>();
+
+    public static void main(String[] args) {
+        System.out.println("--- SERVIDOR BATTLESHIP INICIANDO ---");
+        
+        // --- INICIAR LA VENTANA DEL MONITOR (FIGURA 1) ---
+        java.awt.EventQueue.invokeLater(() -> {
+            new ServerMonitor().setVisible(true);
+        });
+        // -------------------------------------------------
+
+        System.out.println("Escuchando en el puerto: " + PORT);
+        System.out.println("Esperando jugadores...");
+        
+        try (ServerSocket serverSocket = new ServerSocket(PORT)) {
+            
+            while (true) {
+                Socket clientSocket = serverSocket.accept();
+                System.out.println("--> Nueva conexión desde: " + clientSocket.getInetAddress());
+                
+                ClientHandler handler = new ClientHandler(clientSocket);
+                connectedClients.add(handler);
+                
+                Thread thread = new Thread(handler);
+                thread.start();
+            }
+            
+        } catch (IOException e) {
+            System.err.println("Error crítico en el servidor: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+}

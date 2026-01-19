@@ -1,0 +1,183 @@
+package com.battleship.server;
+
+import com.battleship.model.ActionType;
+import com.battleship.model.Message;
+import com.battleship.model.Player;
+import com.battleship.model.Ship;
+import com.battleship.server.dao.PlayerDAO;
+import com.battleship.server.game.GameRoom;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.net.Socket;
+import java.util.List;
+
+public class ClientHandler implements Runnable {
+
+    private Socket clientSocket;
+    private ObjectOutputStream out;
+    private ObjectInputStream in;
+    private boolean isRunning = true;
+    private Player myPlayer; 
+
+    public ClientHandler(Socket socket) {
+        this.clientSocket = socket;
+    }
+
+    @Override
+    public void run() {
+        try {
+            out = new ObjectOutputStream(clientSocket.getOutputStream());
+            out.flush();
+            in = new ObjectInputStream(clientSocket.getInputStream());
+
+            while (isRunning) {
+                try {
+                    Message msg = (Message) in.readObject();
+                    
+                    switch (msg.getAction()) {
+                        case LOGIN:
+                            String content = (String) msg.getContent();
+                            String[] parts = content.split(",");
+                            if (parts.length == 2) {
+                                PlayerDAO dao = new PlayerDAO();
+                                Player player = dao.login(parts[0], parts[1]);
+                                if (player != null) {
+                                    this.myPlayer = player;
+                                    enviarMensaje(new Message(ActionType.LOGIN_OK, player, "Server"));
+                                } else {
+                                    enviarMensaje(new Message(ActionType.LOGIN_FAIL, "Credenciales incorrectas", "Server"));
+                                }
+                            }
+                            break;
+
+                        case REGISTER:
+                            String regData = (String) msg.getContent();
+                            String[] rParts = regData.split(",");
+                            if (rParts.length == 4) {
+                                Player newP = new Player();
+                                newP.setFirstName(rParts[0]);
+                                newP.setLastName(rParts[1]);
+                                newP.setUsername(rParts[2]);
+                                newP.setPassword(rParts[3]);
+                                
+                                if (new PlayerDAO().register(newP)) {
+                                    enviarMensaje(new Message(ActionType.REGISTER_OK, "Cuenta creada con éxito.", "Server"));
+                                } else {
+                                    enviarMensaje(new Message(ActionType.REGISTER_FAIL, "Error: Usuario ya existe.", "Server"));
+                                }
+                            }
+                            break;
+
+                        case CREATE_ROOM:
+                            if (this.myPlayer == null) break;
+                            GameRoom newRoom = new GameRoom(this.myPlayer, this);
+                            ServerApp.rooms.add(newRoom);
+                            enviarMensaje(new Message(ActionType.ROOM_LIST, "Sala Creada: " + newRoom.getRoomId(), "Server"));
+                            break;
+                            
+                        case JOIN_ROOM:
+                            if (this.myPlayer == null) break;
+                            String idSala = (String) msg.getContent();
+                            boolean joined = false;
+                            for (GameRoom sala : ServerApp.rooms) {
+                                if (sala.getRoomId().equals(idSala)) {
+                                    if (sala.join(this.myPlayer, this)) {
+                                        joined = true;
+                                        enviarMensaje(new Message(ActionType.JOIN_ROOM, "JOIN_OK:" + sala.getRoomId(), "Server"));
+                                    }
+                                    break;
+                                }
+                            }
+                            if (!joined) enviarMensaje(new Message(ActionType.ERROR, "No se pudo unir.", "Server"));
+                            break;
+
+                        case GET_ROOMS:
+                            for (GameRoom sala : ServerApp.rooms) {
+                                if (!sala.isFull()) {
+                                    enviarMensaje(new Message(ActionType.ROOM_LIST, "Sala Disponible: " + sala.getRoomId(), "Server"));
+                                }
+                            }
+                            break;
+
+                        case READY:
+                            List<Ship> misBarcos = (List<Ship>) msg.getContent();
+                            GameRoom miSala = findMyRoom();
+                            if (miSala != null) {
+                                miSala.setPlayerShips(myPlayer.getUsername(), misBarcos);
+                                if (miSala.areBothReady()) {
+                                    String turnoInicial = miSala.getTurnUsername();
+                                    Message startMsg = new Message(ActionType.GAME_START, turnoInicial, "Server");
+                                    miSala.getHandler1().enviarMensaje(startMsg);
+                                    miSala.getHandler2().enviarMensaje(startMsg);
+                                } else {
+                                    enviarMensaje(new Message(ActionType.ERROR, "Esperando al oponente...", "Server"));
+                                }
+                            }
+                            break;
+                            
+                        case SHOOT:
+                            String coords = (String) msg.getContent();
+                            String[] c = coords.split(",");
+                            GameRoom room = findMyRoom();
+                            if (room != null) {
+                                String resultado = room.procesarDisparo(myPlayer.getUsername(), Integer.parseInt(c[0]), Integer.parseInt(c[1]));
+                                
+                                if (resultado.equals("ERROR_TURNO")) {
+                                    enviarMensaje(new Message(ActionType.ERROR, "¡No es tu turno!", "Server"));
+                                } else if (resultado.equals("VICTORIA")) {
+                                    String winner = myPlayer.getUsername();
+                                    String loser = room.getPlayer1().getUsername().equals(winner) ? 
+                                                   room.getPlayer2().getUsername() : room.getPlayer1().getUsername();
+                                    
+                                    new PlayerDAO().updateStats(winner, loser);
+                                    
+                                    Message winMsg = new Message(ActionType.GAME_OVER, "GANADOR:" + winner, "Server");
+                                    room.getHandler1().enviarMensaje(winMsg);
+                                    room.getHandler2().enviarMensaje(winMsg);
+                                } else {
+                                    String payload = myPlayer.getUsername() + "," + c[0] + "," + c[1] + "," + resultado + "," + room.getTurnUsername();
+                                    Message shotMsg = new Message(ActionType.SHOOT_RESULT, payload, "Server");
+                                    room.getHandler1().enviarMensaje(shotMsg);
+                                    room.getHandler2().enviarMensaje(shotMsg);
+                                }
+                            }
+                            break;
+
+                        default:
+                            System.out.println("Acción desconocida: " + msg.getAction());
+                    }
+                } catch (Exception e) { 
+                    // Error leyendo objeto
+                }
+            }
+        } catch (IOException e) {
+            System.out.println("Cliente desconectado: " + (myPlayer != null ? myPlayer.getUsername() : "Anonimo"));
+        } finally {
+            // --- DETECTAR DESCONEXIÓN Y AVISAR A LA SALA ---
+            if (myPlayer != null) {
+                GameRoom room = findMyRoom();
+                if (room != null) {
+                    room.notificarDesconexion(myPlayer.getUsername());
+                }
+            }
+            ServerApp.connectedClients.remove(this);
+            try { clientSocket.close(); } catch (IOException e) {}
+        }
+    }
+    
+    private GameRoom findMyRoom() {
+        if (myPlayer == null) return null;
+        for (GameRoom s : ServerApp.rooms) {
+            if (s.getPlayer1().getUsername().equals(myPlayer.getUsername()) || 
+               (s.getPlayer2() != null && s.getPlayer2().getUsername().equals(myPlayer.getUsername()))) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    public void enviarMensaje(Message msg) {
+        try { out.writeObject(msg); out.flush(); } catch (IOException e) {}
+    }
+}
